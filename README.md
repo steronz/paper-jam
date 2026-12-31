@@ -2,6 +2,8 @@
 
 # Paper Jam
 
+[![Tests](https://github.com/steronz/paper-jam/actions/workflows/tests.yml/badge.svg)](https://github.com/steronz/paper-jam/actions/workflows/tests.yml)
+
 **The good kind of paper jam.** One HTML file that merges PDFs in your browser. Use it at **[paperjam.steronz.com](https://paperjam.steronz.com/)**, or download `paper-jam.html` and open it. It works offline, and a security policy inside the page blocks all network access, so files never leave your computer.
 
 - Drop files or folders, or browse for them. Every page shows as a thumbnail, with a coloured tab for the file it came from.
