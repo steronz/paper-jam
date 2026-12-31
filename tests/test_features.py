@@ -214,10 +214,19 @@ def selecting_pages(a):
 
 @test
 def about_box(a):
-    assert a.p.is_visible('#donate') and not a.p.is_visible('#add')
+    assert not a.p.is_visible('#donate') and not a.p.is_visible('#add')
     assert not a.p.is_visible('.drop .offline'), 'already offline'; a.p.click('#about-open'); assert not a.p.is_visible('#about .offline'); a.p.click('#about summary'); t = a.p.inner_text('#licence-text')
     for part in ('Copyright (c) 2026 steronz', 'Adobe Systems Incorporated', 'SIL OPEN FONT LICENSE', 'Apache License', 'PDFium', 'OpenJPEG'): assert part in t, part
     assert 'GNU General Public' not in t; assert a.p.get_attribute('#about a[href$=issues]', 'href') == 'https://github.com/steronz/paper-jam/issues'; assert a.p.get_attribute('#donate', 'href') == 'https://ko-fi.com/steronz'; a.p.click('#about-close')
+
+@test
+def donate_only_on_the_website(a):
+    shown = lambda: [a.p.is_visible('#donate'), a.p.evaluate("getComputedStyle(document.querySelector('.thanks')).display !== 'none'")]
+    assert shown() == [False, False], 'downloaded copy'
+    a.ctx.route('**/*', lambda r: r.fulfill(body=HTML.read_bytes(), content_type='text/html') if r.request.is_navigation_request() else r.fallback())
+    for url, want in (('https://paperjam.steronz.com/', True), ('https://example.com/', False)):
+        a.p.goto(url); assert shown() == [want, want], url
+    a.requests = [r for r in a.requests if r not in ('https://paperjam.steronz.com/', 'https://example.com/')]
 
 @test
 def download_from_the_website(a):
