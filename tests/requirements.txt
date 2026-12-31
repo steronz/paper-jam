@@ -1,0 +1,5 @@
+playwright==1.66.1
+pikepdf==10.20.1
+pymupdf==1.28.2
+pillow==13.0.0
+reportlab==5.2.0

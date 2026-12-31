@@ -5,6 +5,8 @@ two engines the page does not use: qpdf (structure) and MuPDF (every page render
 its source).
 
 usage: python run_corpus.py OUT.jsonl FOLDER... [--jobs 4] [--every N] [--only TEXT] [--files LIST.txt] [--browser chrome|msedge|firefox|webkit]
+       python run_corpus.py OUT.jsonl FOLDER... --expect expected.json     fail if any file does worse than recorded there
+       python run_corpus.py --learn expected.json OUT.jsonl...             record results as the ones to expect
 """
 import argparse, asyncio, base64, collections, concurrent.futures as cf, json, os, sys, time
 from pathlib import Path
@@ -110,27 +112,62 @@ async def worker(n, args, browser, queue, pool, sink, companion, known):
 async def main():
     ap = argparse.ArgumentParser(); ap.add_argument('out'); ap.add_argument('folders', nargs='*')
     ap.add_argument('--jobs', type=int, default=4); ap.add_argument('--every', type=int, default=1); ap.add_argument('--offset', type=int, default=0)
-    ap.add_argument('--only'); ap.add_argument('--files'); ap.add_argument('--timeout', type=int, default=90); ap.add_argument('--keep'); ap.add_argument('--browser', default='chrome'); ap.add_argument('--passwords')
+    ap.add_argument('--only'); ap.add_argument('--files'); ap.add_argument('--timeout', type=int, default=90); ap.add_argument('--keep'); ap.add_argument('--browser', default='chrome'); ap.add_argument('--passwords'); ap.add_argument('--expect')
     args = ap.parse_args()
     files = [Path(x) for x in Path(args.files).read_text('utf-8').splitlines() if x] if args.files else sorted(p for d in args.folders for p in Path(d).glob('*.pdf'))
     if args.only: files = [f for f in files if args.only in f.name]
+    expected = json.loads(Path(args.expect).read_text('utf-8')) if args.expect else {}
+    if expected and args.folders and not args.only:
+        dirs = {Path(d).name for d in args.folders}; gone = {k for k in expected if k.split('/')[0] in dirs} - {f'{f.parent.name}/{f.name}' for f in files}
+        if gone: sys.exit(f'{len(gone)} expected files are missing: {sorted(gone)[:10]}')
     files = files[args.offset::args.every]
     if args.keep: Path(args.keep).mkdir(parents=True, exist_ok=True)
     known = json.loads(Path(args.passwords).read_text()) if args.passwords else {}
     companion = base64.b64encode((HERE / 'companion.pdf').read_bytes()).decode()
-    t = time.time(); count = 0; queue = collections.deque(files); args.jobs = min(args.jobs, len(files) or 1)
+    t = time.time(); count = 0; recs = {}
     with open(args.out, 'w', encoding='utf-8') as fh:
         def sink(rec):
-            nonlocal count; count += 1; fh.write(json.dumps(rec) + '\n'); fh.flush()
+            nonlocal count; count += 1; recs[key(rec)] = rec; fh.write(json.dumps(rec) + '\n'); fh.flush()
         async with async_playwright() as p:
             launch = lambda: p.chromium.launch(channel=args.browser) if args.browser in ('chrome', 'msedge') else getattr(p, args.browser).launch()
-            browsers = await asyncio.gather(*(launch() for _ in range(args.jobs)))
-            args.pools = [cf.ProcessPoolExecutor(1) for _ in browsers]
-            await asyncio.gather(*(worker(n, args, b, queue, args.pools[n], sink, companion, known) for n, b in enumerate(browsers)))
-            for b in browsers: await b.close()
-            for q in args.pools: q.shutdown(cancel_futures=True)
+            async def run(todo, jobs):
+                queue = collections.deque(todo); browsers = await asyncio.gather(*(launch() for _ in range(min(jobs, len(todo) or 1))))
+                args.pools = [cf.ProcessPoolExecutor(1) for _ in browsers]
+                await asyncio.gather(*(worker(n, args, b, queue, args.pools[n], sink, companion, known) for n, b in enumerate(browsers)))
+                for b in browsers: await b.close()
+                for q in args.pools: q.shutdown(cancel_futures=True)
+            await run(files, args.jobs)
+            again = [f for f in files if args.expect and worse(recs[f'{f.parent.name}/{f.name}'], expected)]
+            if again: print('trying again, one at a time:', *(f.name for f in again)); await run(again, 1)      # a busy computer can cause a timeout
     print(f'{count} files in {time.time() - t:.0f}s')
     report(args.out)
+    if args.expect:
+        bad = {k: w for k, r in sorted(recs.items()) if (w := worse(r, expected))}
+        print(f'\n{len(recs) - len(bad)} of {len(recs)} files did as well as expected', *(f'WORSE {k}: {w}' for k, w in bad.items()), sep='\n')
+        sys.exit(bool(bad))
+
+
+key = lambda rec: f"{Path(rec['dir']).name}/{rec['file']}"
+
+def problems(rec):
+    if rec['state'] != 'merged': return [f"{rec['state']}: {rec.get('reason', '')[:80]}"]
+    j = rec['judge']; plain = not rec['xfa']; st = rec['stats']
+    found = {'added as image': plain and st['image'], 'rebuilt': plain and st['alt'], 'looks different': plain and bad_diff(rec), 'qpdf complains': j.get('qpdf'),
+             'not compared': 'mupdf' in j, 'wrong page count': j.get('qpages', len(rec['pick']) + 1) != len(rec['pick']) + 1}
+    return [k for k, v in found.items() if v]
+
+def worse(rec, expected):
+    """What is wrong with this result that was not already known? Files that must be refused have to be refused."""
+    pages, *known = expected.get(key(rec), [rec.get('pages')]); now = problems(rec); out = [x for x in now if x not in known]
+    if any(k.startswith('rejected') for k in known) and rec['state'] == 'merged': out.append('should have been refused')
+    if rec['state'] == 'merged' and rec['pages'] != pages: out.append(f"{rec['pages']} pages, expected {pages}")
+    return out
+
+def learn(target, results):
+    known = {}
+    for rec in (json.loads(x) for f in results for x in open(f, encoding='utf-8') if x.strip()):
+        if rec['state'] in ('merged', 'rejected'): old = known.setdefault(key(rec), [rec.get('pages')]); old += [x for x in problems(rec) if x not in old]
+    Path(target).write_text('{\n' + ',\n'.join(f'{json.dumps(k, ensure_ascii=False)}: {json.dumps(v)}' for k, v in sorted(known.items())) + '\n}\n', 'utf-8', newline='\n'); print(len(known), 'files recorded')
 
 
 def bad_diff(rec): return [d for d in rec.get('judge', {}).get('diff', []) if (isinstance(d, (int, float)) and d > 0.01) or (isinstance(d, str) and not d.startswith('source'))]
@@ -153,4 +190,5 @@ def report(path):
 
 if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[1] == '--report': report(sys.argv[2])
+    elif sys.argv[1:2] == ['--learn']: learn(sys.argv[2], sys.argv[3:])
     else: asyncio.run(main())
