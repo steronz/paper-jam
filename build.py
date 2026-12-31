@@ -50,7 +50,8 @@ worker = strip_map((pdfjs / 'legacy/build/pdf.worker.min.mjs').read_bytes())
 worker, n = re.subn(rb'export\s*\{[^{}]*\};?\s*$', b'', worker); assert n == 1
 # Pictures in XFA forms: hand them over as data, since the page may not open a worker's blob links.
 worker, n = re.subn(rb'src:URL\.createObjectURL\((\w+)\)', rb'src:(typeof FileReaderSync=="function"?new FileReaderSync().readAsDataURL(\1):URL.createObjectURL(\1))', worker); assert n == 1
-worker = b'(async()=>{' + worker.replace(b'import.meta.url', b'""') + b'\n})();\n'
+# The page asks 'ping' to find out whether a worker is stuck on a difficult file.
+worker = b'self.document||self.addEventListener("message",e=>{e.data==="ping"&&self.postMessage("pong")});(async()=>{' + worker.replace(b'import.meta.url', b'""') + b'\n})();\n'
 assert b'import.meta' not in worker
 
 group = lambda *files: {f.name: f.read_bytes() for f in files}
