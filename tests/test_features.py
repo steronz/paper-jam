@@ -209,14 +209,15 @@ def preview_of_the_last_page_and_a_form(a):
 
 @test
 def selecting_pages(a):
-    a.add('page-a4-mix.pdf', 'struct-objstm.pdf'); a.pick(0); assert a.p.inner_text('#sel-count') == '1 page selected'; a.card(3).locator('.sheet').click(modifiers=['Shift']); assert a.p.inner_text('#sel-count') == '4 pages selected' and not a.p.locator('dialog[open]').count(); a.pick(0); assert a.p.inner_text('#sel-count') == '3 pages selected'
+    a.add('page-a4-mix.pdf', 'struct-objstm.pdf'); assert a.p.locator('#files #add').is_visible() and a.p.locator('.file').count() == 2; a.pick(0); assert a.p.inner_text('#sel-count') == '1 page selected'; a.card(3).locator('.sheet').click(modifiers=['Shift']); assert a.p.inner_text('#sel-count') == '4 pages selected' and not a.p.locator('dialog[open]').count(); a.pick(0); assert a.p.inner_text('#sel-count') == '3 pages selected'
     a.card(0).focus(); a.p.keyboard.press(' '); assert a.p.inner_text('#sel-count') == '4 pages selected'
 
 @test
 def about_box(a):
+    assert a.p.is_visible('#donate') and not a.p.is_visible('#add')
     assert not a.p.is_visible('.drop .offline'), 'already offline'; a.p.click('#about-open'); assert not a.p.is_visible('#about .offline'); a.p.click('#about summary'); t = a.p.inner_text('#licence-text')
     for part in ('Copyright (c) 2026 steronz', 'Adobe Systems Incorporated', 'SIL OPEN FONT LICENSE', 'Apache License', 'PDFium', 'OpenJPEG'): assert part in t, part
-    assert 'GNU General Public' not in t; assert a.p.get_attribute('#about a[href$=issues]', 'href') == 'https://github.com/steronz/paper-jam/issues'; assert a.p.get_attribute('#about .row a', 'href') == 'https://ko-fi.com/steronz'; a.p.click('#about-close')
+    assert 'GNU General Public' not in t; assert a.p.get_attribute('#about a[href$=issues]', 'href') == 'https://github.com/steronz/paper-jam/issues'; assert a.p.get_attribute('#donate', 'href') == 'https://ko-fi.com/steronz'; a.p.click('#about-close')
 
 @test
 def download_from_the_website(a):
