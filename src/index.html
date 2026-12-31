@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src blob: data:; font-src blob: data:; connect-src blob: data:; form-action 'none'; base-uri 'none'">
+<title>Paper Jam: merge PDFs</title>
+<meta name="description" content="Merge PDFs in your browser. See every page, put them in order, and save one PDF. Your files never leave your device.">
+<link rel="canonical" href="https://paperjam.steronz.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://paperjam.steronz.com/">
+<meta property="og:title" content="Paper Jam: the good kind of paper jam">
+<meta property="og:description" content="Merge PDFs in your browser. Free, no sign-up, and your files never leave your device.">
+<meta property="og:image" content="https://paperjam.steronz.com/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%23e9c8d5%22%20d%3D%22M7%2011h18a4%204%200%200%201%203%204v11a4%204%200%200%201-4%204H8a4%204%200%200%201-4-4V15a4%204%200%200%201%203-4z%22/%3E%3Cpath%20fill%3D%22%23d4145a%22%20d%3D%22M4%2015.5q4-2%208%200t8%200%208%200V26a4%204%200%200%201-4%204H8a4%204%200%200%201-4-4z%22/%3E%3Crect%20fill%3D%22%232f8f6b%22%20x%3D%225.5%22%20y%3D%223%22%20width%3D%2221%22%20height%3D%226.5%22%20rx%3D%221.8%22/%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M11%2014.5h7l3.5%203.5v9h-10.5z%22/%3E%3Cpath%20fill%3D%22%23e3b3c5%22%20d%3D%22M18%2014.5V18h3.5z%22/%3E%3Cpath%20stroke%3D%22%23d4145a%22%20stroke-width%3D%221.4%22%20stroke-linecap%3D%22round%22%20d%3D%22M13.2%2020.5h6M13.2%2023.5h4.2%22/%3E%3C/svg%3E">
+<style>/*{{APP_CSS}}*/</style>
+</head>
+<body>
+<header class="bar">
+  <h1><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path fill="#e9c8d5" d="M7 11h18a4 4 0 0 1 3 4v11a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V15a4 4 0 0 1 3-4z"/><path fill="#d4145a" d="M4 15.5q4-2 8 0t8 0 8 0V26a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><rect fill="#2f8f6b" x="5.5" y="3" width="21" height="6.5" rx="1.8"/><path fill="#fff" d="M11 14.5h7l3.5 3.5v9h-10.5z"/><path fill="#e3b3c5" d="M18 14.5V18h3.5z"/><path stroke="#d4145a" stroke-width="1.4" stroke-linecap="round" d="M13.2 20.5h6M13.2 23.5h4.2"/></svg>Paper Jam</h1>
+  <button id="add" class="btn" hidden><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>Add files</button>
+  <span class="grow"></span>
+  <div id="tools" class="tools" hidden>
+    <button id="undo" class="btn quiet icon" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 16 16"><path d="M5.5 3 2.5 6l3 3M2.5 6H10a3.5 3.5 0 0 1 0 7H7"/></svg></button>
+    <label class="size" title="Page size on screen"><svg viewBox="0 0 16 16"><rect x="5" y="4" width="6" height="8" rx="1"/></svg><input id="zoom" type="range" min="110" max="300" value="200" aria-label="Page size on screen"><svg viewBox="0 0 16 16"><rect x="3" y="1.5" width="10" height="13" rx="1"/></svg></label>
+    <label class="name" id="name-box"><input id="outname" type="text" spellcheck="false" aria-label="Name of the merged file"><span>.pdf</span></label>
+    <div class="split">
+      <button id="merge" class="btn primary" title="Merge every page into one PDF and save it">Jam it!</button>
+      <button id="options" class="btn primary icon" popovertarget="options-panel" title="Options" aria-label="Options for the merged file"><svg viewBox="0 0 16 16"><path d="M2 4.5h5M11 4.5h3M2 11.5h3M9 11.5h5"/><circle cx="9" cy="4.5" r="2"/><circle cx="7" cy="11.5" r="2"/></svg></button>
+    </div>
+  </div>
+  <button id="about-open" class="btn quiet icon" title="About Paper Jam" aria-label="About Paper Jam"><svg viewBox="0 0 16 16"><path d="M8 7.3v3.6M8 5v.1M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z"/></svg></button>
+</header>
+
+<div id="options-panel" popover>
+  <label><input type="checkbox" id="opt-forms" checked><span><b>Keep forms fillable</b>You can still type in form boxes and tick checkboxes. Turn off to lock in the answers that are there now.</span></label>
+  <label><input type="checkbox" id="opt-bookmarks"><span><b>Add bookmarks</b>Adds each file’s name to the side menu in your PDF reader. Click a name to jump to where that file starts.</span></label>
+  <label><input type="checkbox" id="opt-attachments" checked><span><b>Keep attachments</b>Some PDFs carry other files inside them, such as a spreadsheet. This brings those along.</span></label>
+  <label><input type="checkbox" id="opt-check" checked><span><b>Double-check my pages</b>Makes sure every page looks the same as it did in the original file. Turn off to finish faster.</span></label>
+</div>
+<div id="note-panel" popover></div>
+
+<nav id="files" aria-label="Files" hidden></nav>
+
+<main id="main">
+  <section id="empty">
+    <div class="drop">
+      <div class="stack" aria-hidden="true"><i></i><i></i><i></i><svg class="jar" viewBox="0 0 150 132"><path class="glass" d="M22 8h106q14 8 14 24v78a18 18 0 0 1-18 18H26a18 18 0 0 1-18-18V32q0-16 14-24z"/><path class="jam" d="M8 50q17-9 33.5 0t33.5 0 33.5 0 33.5 0v60a18 18 0 0 1-18 18H26a18 18 0 0 1-18-18z"/><rect class="rim" x="16" y="2" width="118" height="11" rx="5.5"/><path fill="#fff" d="M38 62h62l12 12v42H38z"/><path fill="#e3b3c5" d="M100 62v12h12z"/><text x="75" y="88" text-anchor="middle">Paper</text><text x="75" y="105" text-anchor="middle">Jam</text></svg></div>
+      <p class="tagline">The good kind of paper jam</p>
+      <h2>Drop PDFs here</h2>
+      <p>See every page, put them in order, then merge them into one PDF.</p>
+      <button id="browse" class="btn primary">Choose files</button>
+      <p class="fine">Your PDFs never leave this device.</p>
+      <a class="btn quiet offline" download="paper-jam.html" hidden><svg viewBox="0 0 16 16"><path d="M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13.5h10"/></svg>Download for offline use</a>
+    </div>
+  </section>
+  <div id="grid" role="listbox" aria-multiselectable="true" aria-label="Pages in the merged file" hidden></div>
+</main>
+
+<div id="selection" role="toolbar" aria-label="Selected pages" hidden>
+  <strong id="sel-count"></strong>
+  <button class="btn quiet" data-do="left"><svg viewBox="0 0 16 16"><path d="M3 3v4h4M3.4 7A5 5 0 1 1 3.2 9.6"/></svg>Rotate left</button>
+  <button class="btn quiet" data-do="right"><svg viewBox="0 0 16 16"><path d="M13 3v4H9M12.6 7a5 5 0 1 0 .2 2.6"/></svg>Rotate right</button>
+  <button class="btn quiet" data-do="start">Move to start</button>
+  <button class="btn quiet" data-do="end">Move to end</button>
+  <button class="btn quiet danger" data-do="remove">Remove</button>
+  <button class="btn quiet icon" data-do="clear" aria-label="Clear selection" title="Clear selection (Esc)"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+</div>
+
+<div id="toasts" role="status" aria-live="polite"></div>
+<div id="overlay" hidden><p>Drop them in the jar</p></div>
+<input id="picker" type="file" accept="application/pdf,.pdf" multiple hidden>
+
+<dialog id="password">
+  <form method="dialog">
+    <h2>Password needed</h2>
+    <p id="pw-text"></p>
+    <input id="pw" type="password" autocomplete="off" aria-label="Password">
+    <p id="pw-wrong" class="wrong" hidden>That password did not work. Try again.</p>
+    <div class="row"><button class="btn" value="skip" formnovalidate>Skip this file</button><button class="btn primary" value="ok" id="pw-ok">Unlock</button></div>
+  </form>
+</dialog>
+
+<dialog id="progress">
+  <h2 id="pg-title">Merging pages</h2>
+  <progress id="pg-bar" max="1" value="0"></progress>
+  <p id="pg-text"></p>
+  <div class="row"><button class="btn" id="pg-skip" hidden>Skip checking</button></div>
+</dialog>
+
+<dialog id="done">
+  <svg class="logo big" viewBox="0 0 32 32" aria-hidden="true"><path fill="#e9c8d5" d="M7 11h18a4 4 0 0 1 3 4v11a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V15a4 4 0 0 1 3-4z"/><path fill="#d4145a" d="M4 15.5q4-2 8 0t8 0 8 0V26a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><rect fill="#2f8f6b" x="5.5" y="3" width="21" height="6.5" rx="1.8"/><path fill="#fff" d="M11 14.5h7l3.5 3.5v9h-10.5z"/><path fill="#e3b3c5" d="M18 14.5V18h3.5z"/><path stroke="#d4145a" stroke-width="1.4" stroke-linecap="round" d="M13.2 20.5h6M13.2 23.5h4.2"/></svg>
+  <h2 id="dn-title"></h2>
+  <p id="dn-text"></p>
+  <ul id="dn-notes"></ul>
+  <p class="thanks">Paper Jam is free. If it helped, you can <a href="https://ko-fi.com/steronz" target="_blank" rel="noopener">donate on Ko-fi</a>.</p>
+  <div class="row"><button class="btn" id="dn-again">Download again</button><button class="btn primary" id="dn-close">Done</button></div>
+</dialog>
+
+<dialog id="viewer" aria-label="Page preview">
+  <header class="bar">
+    <i id="vw-tab"></i><h2 id="vw-name"></h2><span id="vw-page"></span>
+    <span class="grow"></span>
+    <div class="tools">
+      <button id="vw-out" class="btn quiet icon" title="Zoom out (-)" aria-label="Zoom out"><svg viewBox="0 0 16 16"><path d="M3.5 8h9"/></svg></button>
+      <button id="vw-fit" class="btn quiet" title="Fit the page to the window (0)">Fit</button>
+      <button id="vw-in" class="btn quiet icon" title="Zoom in (+)" aria-label="Zoom in"><svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg></button>
+      <button id="vw-turn" class="btn quiet icon" title="Rotate right (R)" aria-label="Rotate right"><svg viewBox="0 0 16 16"><path d="M13 3v4H9M12.6 7a5 5 0 1 0 .2 2.6"/></svg></button>
+      <button id="vw-remove" class="btn quiet icon" title="Remove page (Delete)" aria-label="Remove page"><svg viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 8.5h6l.5-8.5M7 7v3.5M9 7v3.5"/></svg></button>
+      <button id="vw-close" class="btn quiet icon" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+    </div>
+  </header>
+  <div class="stage">
+    <div id="vw-scroll" tabindex="-1"><div id="vw-sheet"></div></div>
+    <button id="vw-prev" class="btn quiet icon" title="Previous page" aria-label="Previous page"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+    <button id="vw-next" class="btn quiet icon" title="Next page" aria-label="Next page"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+  </div>
+</dialog>
+
+<dialog id="about">
+  <svg class="logo big" viewBox="0 0 32 32" aria-hidden="true"><path fill="#e9c8d5" d="M7 11h18a4 4 0 0 1 3 4v11a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V15a4 4 0 0 1 3-4z"/><path fill="#d4145a" d="M4 15.5q4-2 8 0t8 0 8 0V26a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><rect fill="#2f8f6b" x="5.5" y="3" width="21" height="6.5" rx="1.8"/><path fill="#fff" d="M11 14.5h7l3.5 3.5v9h-10.5z"/><path fill="#e3b3c5" d="M18 14.5V18h3.5z"/><path stroke="#d4145a" stroke-width="1.4" stroke-linecap="round" d="M13.2 20.5h6M13.2 23.5h4.2"/></svg>
+  <h2>Paper Jam <small>1.0</small></h2>
+  <p>Merges PDFs right in your browser. Your PDFs never leave your device: this page is blocked from sending anything over the internet.</p>
+  <ul class="links">
+    <li class="offline-row" hidden><a class="offline" download="paper-jam.html">Download for offline use</a><span>One file. Open it any time, no internet needed.</span></li>
+    <li><a href="https://github.com/steronz/paper-jam/issues" target="_blank" rel="noopener">Report a problem or suggest something</a><span>Opens GitHub Issues.</span></li>
+    <li><a href="https://github.com/steronz/paper-jam" target="_blank" rel="noopener">See the source code</a><span>Made by steronz. Free to use, share and change.</span></li>
+  </ul>
+  <details><summary>Licences</summary><pre id="licence-text" tabindex="0"></pre></details>
+  <div class="row"><a class="btn" href="https://ko-fi.com/steronz" target="_blank" rel="noopener"><svg viewBox="0 0 16 16"><path d="M2.5 5h8.5v5a3 3 0 0 1-3 3H5.5a3 3 0 0 1-3-3zM11 6h1a2 2 0 0 1 0 4h-1M5 1.5v1.5M8 1.5v1.5"/></svg>Donate on Ko-fi</a><button class="btn primary" id="about-close">Close</button></div>
+</dialog>
+
+<noscript><p style="padding:2rem">This page needs JavaScript to merge PDFs.</p></noscript>
+<style id="xfa-css">/*{{XFA_CSS}}*/</style>
+<!--{{LIBS}}-->
+<script>/*{{APP_JS}}*/</script>
+</body>
+</html>
