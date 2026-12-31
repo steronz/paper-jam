@@ -50,6 +50,8 @@ worker = strip_map((pdfjs / 'legacy/build/pdf.worker.min.mjs').read_bytes())
 worker, n = re.subn(rb'export\s*\{[^{}]*\};?\s*$', b'', worker); assert n == 1
 # Pictures in XFA forms: hand them over as data, since the page may not open a worker's blob links.
 worker, n = re.subn(rb'src:URL\.createObjectURL\((\w+)\)', rb'src:(typeof FileReaderSync=="function"?new FileReaderSync().readAsDataURL(\1):URL.createObjectURL(\1))', worker); assert n == 1
+# Colour meshes with impossible sizes made it loop until memory ran out. Fixed in pdf.js after 6.5.438 (issue 22630); drop this once a release has it.
+worker, n = re.subn(rb'(?=const \w+=\{bitsPerCoordinate:(\w+)\.get\("BitsPerCoordinate"\))', rb'if(![1,2,4,8,12,16,24,32].includes(\1.get("BitsPerCoordinate"))||![1,2,4,8,12,16].includes(\1.get("BitsPerComponent"))||5!==\1.get("ShadingType")&&![2,4,8].includes(\1.get("BitsPerFlag")))throw new Error("Invalid mesh");', worker); assert n == 1
 # The page asks 'ping' to find out whether a worker is stuck on a difficult file.
 worker = b'self.document||self.addEventListener("message",e=>{e.data==="ping"&&self.postMessage("pong")});(async()=>{' + worker.replace(b'import.meta.url', b'""') + b'\n})();\n'
 assert b'import.meta' not in worker
@@ -62,7 +64,7 @@ wasm = group(*(pdfjs / 'wasm' / n for n in ('jbig2.wasm', 'openjpeg.wasm', 'qcms
 assets = {**cmaps, **fonts, **wasm}
 
 CHANGES = '''Paper Jam's own code is under the MIT License, the first one here. It is packed together with the parts listed after it, each under its own licence.
-Changes made to them: pdf.js was packed to run as a plain script, with pictures in XFA forms passed as data. pdf-lib was reduced to the parts in use. Paper Jam Sans is Liberation Sans 2.1.5 with fewer characters and a new name.'''
+Changes made to them: pdf.js was packed to run as a plain script, with pictures in XFA forms passed as data and invalid colour meshes refused. pdf-lib was reduced to the parts in use. Paper Jam Sans is Liberation Sans 2.1.5 with fewer characters and a new name.'''
 licences = CHANGES + '\n\n' + '\n\n'.join(f'==== {n} ====\n' + re.sub(r'(?m)^%%Copyright: ?', '', p.read_text('utf-8', 'replace')).strip() for n, p in [
     ('Paper Jam', here / 'LICENSE'), ('pdf-lib (@cantoo/pdf-lib)', cantoo / 'LICENSE.md'), ('pdf-lib standard fonts', cantoo / 'src/packages/standard-fonts/LICENSE.md'), ('fflate', vendor / 'deps/fflate/package/LICENSE'), ('tslib', vendor / 'deps/tslib/package/LICENSE.txt'), ('pdf.js', pdfjs / 'LICENSE'), ('OpenJPEG', pdfjs / 'wasm/LICENSE_OPENJPEG'),
     ('OpenJPEG for pdf.js', pdfjs / 'wasm/LICENSE_PDFJS_OPENJPEG'), ('JBIG2', pdfjs / 'wasm/LICENSE_JBIG2'), ('JBIG2 for pdf.js', pdfjs / 'wasm/LICENSE_PDFJS_JBIG2'), ('qcms', pdfjs / 'wasm/LICENSE_QCMS'), ('qcms for pdf.js', pdfjs / 'wasm/LICENSE_PDFJS_QCMS'),
