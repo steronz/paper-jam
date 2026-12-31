@@ -81,6 +81,12 @@ def judge(path, password, pick, out):
     return v
 
 
+def stop(pool):
+    """A judge stuck on a slow page would otherwise keep this program from ending."""
+    for p in list((pool._processes or {}).values()): p.kill()
+    pool.shutdown(wait=False, cancel_futures=True)
+
+
 async def worker(n, args, browser, queue, pool, sink, companion, known):
     ctx = page = None
     async def fresh():
@@ -101,7 +107,7 @@ async def worker(n, args, browser, queue, pool, sink, companion, known):
                 if args.keep: Path(args.keep, f.stem + '.out.pdf').write_bytes(out)
                 try: rec['judge'] = await asyncio.wait_for(asyncio.wrap_future(pool.submit(judge, str(f), r.get('password'), r['pick'], out)), 60)
                 except cf.process.BrokenProcessPool: rec['judge'] = {'mupdf': 'judge crashed'}; pool = args.pools[n] = cf.ProcessPoolExecutor(1)
-                except asyncio.TimeoutError: rec['judge'] = {'mupdf': 'judge timed out'}; pool = args.pools[n] = cf.ProcessPoolExecutor(1)
+                except asyncio.TimeoutError: rec['judge'] = {'mupdf': 'judge timed out'}; stop(pool); pool = args.pools[n] = cf.ProcessPoolExecutor(1)
         except asyncio.TimeoutError: rec.update(state='timeout'); await fresh()
         except Exception as e: rec.update(state='crash', reason=str(e)[:300]); await fresh()
         sink(rec); done += 1
@@ -135,7 +141,7 @@ async def main():
                 args.pools = [cf.ProcessPoolExecutor(1) for _ in browsers]
                 await asyncio.gather(*(worker(n, args, b, queue, args.pools[n], sink, companion, known) for n, b in enumerate(browsers)))
                 for b in browsers: await b.close()
-                for q in args.pools: q.shutdown(cancel_futures=True)
+                for q in args.pools: stop(q)
             await run(files, args.jobs)
             again = [f for f in files if args.expect and worse(recs[f'{f.parent.name}/{f.name}'], expected)]
             if again: print('trying again, one at a time:', *(f.name for f in again)); await run(again, 1)      # a busy computer can cause a timeout
