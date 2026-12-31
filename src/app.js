@@ -376,6 +376,7 @@
   /* ---- about ---- */
   $('about-open').onclick = () => { if (!$('licence-text').textContent) $('licence-text').textContent = $('licences').textContent; $('about').showModal(); };
   $('about-close').onclick = () => $('about').close();
+  if (location.hostname === 'paperjam.steronz.com') for (const a of document.querySelectorAll('#donate, .thanks')) a.hidden = false; // only on the website, never in a downloaded copy
   if (/^https?:$/.test(location.protocol)) for (const a of document.querySelectorAll('a.offline')) { a.href = location.pathname; a.hidden = false; a.closest('.offline-row')?.removeAttribute('hidden'); }
 
   /* ---- merging ---- */
