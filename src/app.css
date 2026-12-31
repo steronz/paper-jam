@@ -55,7 +55,11 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 #note-panel ul { margin: 0 0 4px; padding-left: 17px; color: var(--soft); }
 #note-panel li { margin: 5px 0; }
 
-#files { display: flex; gap: 7px; padding: 9px 18px; overflow-x: auto; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; scrollbar-width: thin; }
+#files { display: flex; align-items: center; gap: 10px; padding: 0 18px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+#files #add { flex: none; min-height: 30px; padding: 0 11px 0 8px; border-radius: 6px; }
+#file-list { display: flex; gap: 7px; padding: 9px 0; overflow-x: auto; min-width: 0; scrollbar-width: thin; }
+#donate { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 6px; color: var(--soft); font-size: 13px; text-decoration: none; border-radius: 6px; } #donate:hover { color: var(--jam-text); } #donate svg { width: 15px; height: 15px; }
+#about-open svg { width: 17px; height: 17px; }
 .file { display: flex; align-items: center; flex: none; max-width: 290px; height: 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); overflow: hidden; }
 .file::before { content: ""; width: 5px; align-self: stretch; background: var(--c); flex: none; }
 .file button { display: flex; align-items: center; height: 100%; border: 0; background: none; cursor: pointer; padding: 0 7px; }
@@ -166,7 +170,7 @@ a.btn { text-decoration: none; color: inherit; } .drop .offline { margin-top: 10
 #about summary { cursor: pointer; margin-top: 14px; color: var(--soft); } #about pre { max-height: 34vh; overflow: auto; margin: 10px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 @media (max-width: 760px) {
-  #viewer .bar { gap: 6px; padding: 8px; } #vw-fit, #vw-page { display: none; } .zoomed .stage .btn { display: none; } .bar > #about-open { order: 1; } .bar > #tools { order: 2; } #vw-prev, #vw-next { opacity: .85; } #vw-prev { left: 6px; } #vw-next { right: 6px; }
+  #viewer .bar { gap: 6px; padding: 8px; } #vw-fit, #vw-page { display: none; } .zoomed .stage .btn { display: none; } .bar > :is(#donate, #about-open) { order: 1; } .bar > #tools { order: 2; } #vw-prev, #vw-next { opacity: .85; } #vw-prev { left: 6px; } #vw-next { right: 6px; }
   .bar, #files { padding-left: 12px; padding-right: 12px; }
   .tools { width: 100%; } .size { display: none; } .name { flex: 1; } .split { margin-left: auto; } .name input { width: 100%; min-width: 60px; }
   #grid { padding: 14px 10px 130px; grid-template-columns: repeat(auto-fill, minmax(min(var(--cell), 50% - 4px), 1fr)); }

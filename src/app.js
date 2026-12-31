@@ -181,7 +181,7 @@
     const count = new Map(); for (const it of items) count.set(it.src, (count.get(it.src) || 0) + 1);
     const shown = sources.filter((s) => s.busy || count.get(s));
     $('files').hidden = !shown.length;
-    $('files').replaceChildren(...shown.map((s) => {
+    $('file-list').replaceChildren(...shown.map((s) => {
       const f = el('div', 'file' + (s.busy ? ' busy' : '')), pick = el('button', 'pick'); f.style.setProperty('--c', s.color);
       pick.append(el('span', '', s.name)); f.append(pick);
       if (s.busy) { pick.disabled = true; return f; }
