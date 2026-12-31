@@ -1,0 +1,92 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer commit on the same branch replaces a run that is still going.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: 1
+
+jobs:
+  page:
+    name: Page (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - run: pip install -r tests/requirements.txt
+      - if: matrix.browser != 'chrome' # Chrome is already on GitHub's machines
+        run: playwright install --with-deps ${{ matrix.browser }}
+      - name: The website and the download are the same page
+        run: cmp index.html paper-jam.html
+      - run: python tests/make_pdfs.py tests/generated
+      - run: python tests/test_features.py --browser ${{ matrix.browser }}
+
+  corpus:
+    name: Get the test PDFs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: corpus
+          key: corpus-${{ hashFiles('tests/get_corpus.py') }}
+          lookup-only: true
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: python3 tests/get_corpus.py corpus
+
+  pdfs:
+    name: PDFs (part ${{ matrix.part }} of 8)
+    needs: corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - run: pip install -r tests/requirements.txt
+      - uses: actions/cache/restore@v6
+        with:
+          path: corpus
+          key: corpus-${{ hashFiles('tests/get_corpus.py') }}
+          fail-on-cache-miss: true
+      - run: python tests/make_pdfs.py tests/generated
+      - name: Merge every PDF and check the results
+        run: >
+          python tests/run_corpus.py results.jsonl corpus/pdfjs corpus/qpdf tests/generated tests/generated/refuse
+          --passwords tests/passwords.json --expect tests/expected.json
+          --jobs 3 --timeout 180 --every 8 --offset $(( ${{ matrix.part }} - 1 ))
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: results-${{ matrix.part }}
+          path: results.jsonl
+          retention-days: 14
+          if-no-files-found: ignore
