@@ -320,7 +320,7 @@
     function put(canvas, rot) { const c = turned(canvas, rot); shape = c.width / c.height; sheet.replaceChildren(c); fit(); }
     /** Size the page, keeping the middle of the window where it was. */
     function fit() {
-      const pad = innerWidth < 760 ? 20 : 56, w = scroll.clientWidth - pad, h = scroll.clientHeight - 32, wide = Math.max(40, Math.min(w, h * shape)) * zoom;
+      const pad = innerWidth < 760 ? 20 : 56, w = scroll.offsetWidth - pad, h = scroll.offsetHeight - 32, wide = Math.max(40, Math.min(w, h * shape)) * zoom;
       const x = (scroll.scrollLeft + scroll.clientWidth / 2) / scroll.scrollWidth, y = (scroll.scrollTop + scroll.clientHeight / 2) / scroll.scrollHeight;
       sheet.style.width = wide + 'px'; sheet.style.height = wide / shape + 'px';
       scroll.scrollLeft = x * scroll.scrollWidth - scroll.clientWidth / 2; scroll.scrollTop = y * scroll.scrollHeight - scroll.clientHeight / 2;

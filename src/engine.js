@@ -27,16 +27,37 @@ async function createEngine() {
     } catch { ok(null); }
   });
   const first = await startWorker();
-  if (first) workers.push(new P.PDFWorker({ port: first, verbosity: 0 }));
+  const addWorker = (w) => { const slot = { w, pdf: new P.PDFWorker(w ? { port: w, verbosity: 0 } : { verbosity: 0 }), docs: 0 }; workers.push(slot); return slot; };
+  if (first) addWorker(first);
   else {                                     // no workers here: slower, but everything still works
     const s = document.createElement('script'); s.src = workerUrl;
     await new Promise((ok, no) => { s.onload = ok; s.onerror = no; document.head.append(s); });
     for (let i = 0; i < 100 && !globalThis.pdfjsWorker; i++) await new Promise((r) => setTimeout(r, 20));
-    workers.push(new P.PDFWorker({ verbosity: 0 }));
+    addWorker(null);
   }
-  function worker() {
-    if (first && workers.length < maxWorkers && turn >= workers.length) workers.push(new P.PDFWorker({ port: new Worker(workerUrl), verbosity: 0 }));
-    return workers[turn++ % workers.length];
+  /* A difficult page can keep a worker busy for minutes, and every other file given to that worker would wait for it.
+   * So ask who is free first, and add another worker when nobody answers. */
+  const answers = (slot, ms) => new Promise((ok, no) => {
+    const done = (yes) => { clearTimeout(t); slot.w.removeEventListener('message', hear); if (yes) ok(slot); else no(new Error('busy')); };
+    const hear = (e) => { if (e.data === 'pong') done(true); }, t = setTimeout(done, ms, false);
+    slot.w.addEventListener('message', hear); slot.w.postMessage('ping');
+  });
+  async function worker() {
+    if (!first) return workers[0];
+    if (workers.length < maxWorkers && turn >= workers.length) { turn++; return addWorker(new Worker(workerUrl)); }
+    const at = turn++ % workers.length, order = [...workers.slice(at), ...workers.slice(0, at)], free = (ms) => Promise.any(order.map((s) => answers(s, ms))).catch(() => null);
+    return await free(1000) || (workers.length < maxWorkers + 3 ? addWorker(new Worker(workerUrl)) : await free(20000) || order[0]);
+  }
+  /* Nothing left to do for this worker, but still busy: stop it. */
+  async function stopIfStuck(slot) {
+    if (!slot.w || slot.docs || await answers(slot, 3000).catch(() => null) || slot.docs || !workers.includes(slot)) return;
+    if (workers.length === 1) addWorker(new Worker(workerUrl));
+    workers.splice(workers.indexOf(slot), 1); slot.pdf.destroy(); slot.w.terminate();
+  }
+  const slotOf = new WeakMap();
+  function drop(task) {
+    const slot = slotOf.get(task); if (!slot) return;
+    slotOf.delete(task); task.destroy().catch(() => {}); slot.docs--; stopIfStuck(slot);
   }
 
   /* Browsers stop animation frames in hidden tabs, which would freeze a merge when you switch away. */
@@ -54,11 +75,13 @@ async function createEngine() {
   const within = (p, ms, what) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(what + ' timed out')), ms); })]).finally(() => clearTimeout(t)); };
 
   async function openPreview(bytes, password) {
+    const slot = await worker(); slot.docs++;
     const task = P.getDocument({
-      data: bytes.slice(), password: password || undefined, worker: worker(), BinaryDataFactory: Assets, useWorkerFetch: false, useSystemFonts: false,
+      data: bytes.slice(), password: password || undefined, worker: slot.pdf, BinaryDataFactory: Assets, useWorkerFetch: false, useSystemFonts: false,
       cMapUrl: 'x/', cMapPacked: true, standardFontDataUrl: 'x/', wasmUrl: 'x/', enableXfa: true, verbosity: 0, stopAtErrors: false, maxImageSize: 2 ** 28,
     });
-    try { return await within(task.promise, 45000, 'Opening'); } catch (e) { task.destroy().catch(() => {}); throw e; }
+    slotOf.set(task, slot);
+    try { return await within(task.promise, 45000, 'Opening'); } catch (e) { drop(task); throw e; }
   }
 
   /* XFA forms are drawn through an SVG picture, which cannot see page fonts. Keep the data so it can be put inside. */
@@ -114,7 +137,7 @@ async function createEngine() {
     }
     if (!src.reader && !src.doc) throw new Error(sniff(bytes));
     const { reader } = src; let { doc } = src;
-    if (doc && !doc.numPages) { doc.loadingTask.destroy().catch(() => {}); doc = src.doc = null; if (!reader) throw new Error('has no pages'); }
+    if (doc && !doc.numPages) { drop(doc.loadingTask); doc = src.doc = null; if (!reader) throw new Error('has no pages'); }
 
     const readRefs = async (d) => {
       const refs = [];
@@ -153,8 +176,8 @@ async function createEngine() {
     try {
       const { bytes } = await M.merge(Array.from({ length: n }, (_, page) => ({ src, page, rot: 0 })), { forms: true });
       const doc = await openPreview(bytes);
-      if (doc.numPages !== n) { doc.loadingTask.destroy(); return false; }
-      src.doc?.loadingTask.destroy().catch(() => {}); src.doc = doc; src.clean = true;
+      if (doc.numPages !== n) { drop(doc.loadingTask); return false; }
+      if (src.doc) drop(src.doc.loadingTask); src.doc = doc; src.clean = true;
       return true;
     } catch { return false; }
   }
@@ -308,7 +331,7 @@ async function createEngine() {
           if (diff > LIMIT) bad.push([i, diff]); else stats.checked++;
         }
       }));
-      doc.loadingTask.destroy().catch(() => {});
+      drop(doc.loadingTask);
       if (!bad.length) break;
       for (const [i, d] of bad) { (stats.bad ??= []).push([items[i].src.name, items[i].page + 1, mode[i], +d.toFixed(4)]); mode[i] = mode[i] === 'direct' ? 'alt' : 'image'; }
       pending = bad.map((b) => b[0]);
@@ -319,6 +342,6 @@ async function createEngine() {
     return { bytes: result.bytes, notes, stats };
   }
 
-  function close(src) { src.doc?.loadingTask.destroy().catch(() => {}); src.doc = src.reader = null; }
+  function close(src) { if (src.doc) drop(src.doc.loadingTask); src.doc = src.reader = null; }
   return { open, preview, view, build, close, sniff };
 }
