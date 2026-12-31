@@ -186,7 +186,8 @@ def long_document(a):
 
 @test
 def file_name_and_title(a):
-    a.add('Ünïcödé — 名前.pdf'); a.merge(); assert a.filename == f'Ünïcödé — 名前_merged_{datetime.date.today()}.pdf', a.filename; a.p.fill('#outname', 'My: report/2026.pdf'); pdf = a.merge(); assert a.filename == 'My- report-2026.pdf', a.filename; assert str(pdf.docinfo['/Title']) == 'My- report-2026'
+    same = lambda want: a.filename in (want, want.replace(' ', '_') if NAME == 'webkit' and sys.platform == 'linux' else want)      # that browser changes spaces itself
+    a.add('Ünïcödé — 名前.pdf'); a.merge(); assert same(f'Ünïcödé — 名前_merged_{datetime.date.today()}.pdf'), a.filename; a.p.fill('#outname', 'My: report/2026.pdf'); pdf = a.merge(); assert same('My- report-2026.pdf'), a.filename; assert str(pdf.docinfo['/Title']) == 'My- report-2026'
 
 
 SHOWN = "document.querySelector('#vw-page').textContent"
@@ -211,6 +212,15 @@ def preview_of_the_last_page_and_a_form(a):
 def selecting_pages(a):
     a.add('page-a4-mix.pdf', 'struct-objstm.pdf'); assert a.p.locator('#files #add').is_visible() and a.p.locator('.file').count() == 2; a.pick(0); assert a.p.inner_text('#sel-count') == '1 page selected'; a.card(3).locator('.sheet').click(modifiers=['Shift']); assert a.p.inner_text('#sel-count') == '4 pages selected' and not a.p.locator('dialog[open]').count(); a.pick(0); assert a.p.inner_text('#sel-count') == '3 pages selected'
     a.card(0).focus(); a.p.keyboard.press(' '); assert a.p.inner_text('#sel-count') == '4 pages selected'
+
+@test
+def stuck_workers_do_not_hold_up_other_files(a):
+    a.p.add_init_script("(() => { const all = [], Real = Worker; window.ended = 0; window.Worker = class extends Real { constructor(u) { super(u); all.push(this); } terminate() { ended++; super.terminate(); } }; window.jam = () => all.splice(0).forEach((w) => { w.postMessage = () => {}; }); })()")
+    a.p.reload(); a.p.evaluate('__app.ready.then(() => 1)')
+    for n in ('struct-objstm.pdf', 'page-a4-mix.pdf', 'form-same-names-a.pdf', 'nav-links-bookmarks.pdf'): a.add(n)
+    n = len(a.order()); a.until("document.querySelectorAll('.card .ready').length === " + str(n)); a.p.evaluate('jam()'); began = time.time()
+    a.add('form-same-names-b.pdf'); assert len(a.merge().pages) == n + 1; assert time.time() - began < 15, 'other files had to wait'
+    a.p.keyboard.press('Control+a'); a.p.keyboard.press('Delete'); assert len(a.order()) == 0
 
 @test
 def about_box(a):
